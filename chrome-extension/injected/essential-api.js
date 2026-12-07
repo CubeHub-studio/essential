@@ -24,7 +24,7 @@
       clear:name=>listeners.delete(String(name))
     },
     network:{async request(url,options={}){const r=await fetch(String(url),options),text=await r.text();return{ok:r.ok,status:r.status,statusText:r.statusText,url:r.url,headers:Object.fromEntries(r.headers.entries()),text,json:async()=>JSON.parse(text)}}},
-    gandi:{isGandi:/(^|\\.)getgandi\\.com$/i.test(location.hostname),projectUrl:location.href}
+    gandi:{isGandi:(location.hostname === "getgandi.com" || location.hostname.endsWith(".getgandi.com")),projectUrl:location.href}
   };
   Object.defineProperty(window,"EssentialAPI",{value:Object.freeze(api),configurable:false,enumerable:false,writable:false});
   window.dispatchEvent(new CustomEvent("essential-api:ready",{detail:{version:VERSION}}));
