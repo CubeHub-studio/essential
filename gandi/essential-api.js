@@ -25,7 +25,7 @@
 
   async function storageTransaction(mode, operation) {
     const db = await openDatabase();
-    if (!db) return operation(null);
+    if (!db) return undefined;
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("kv", mode);
       const store = transaction.objectStore("kv");
