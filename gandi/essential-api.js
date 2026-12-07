@@ -1,16 +1,128 @@
 (function (Scratch) {
   "use strict";
+
   const { ArgumentType, BlockType, extensions, runtime } = Scratch;
+  const VERSION = "0.1.1";
+  const memory = new Map();
+  let databasePromise;
+
+  function openDatabase() {
+    if (!globalThis.indexedDB) return Promise.resolve(null);
+    if (!databasePromise) {
+      databasePromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open("EssentialAPI", 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains("kv")) {
+            request.result.createObjectStore("kv");
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      }).catch(() => null);
+    }
+    return databasePromise;
+  }
+
+  async function storageTransaction(mode, operation) {
+    const db = await openDatabase();
+    if (!db) return operation(null);
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction("kv", mode);
+      const store = transaction.objectStore("kv");
+      let request;
+      try { request = operation(store); }
+      catch (error) { reject(error); return; }
+      if (request) {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      } else {
+        transaction.oncomplete = () => resolve(undefined);
+        transaction.onerror = () => reject(transaction.error);
+      }
+    });
+  }
+
+  const listeners = new Map();
+  const api = {
+    __essentialApi: true,
+    core: {
+      version: () => VERSION,
+      ready: () => true,
+      info: () => ({ name: "Essential API", version: VERSION, platform: "gandi-extension-worker" })
+    },
+    utilities: {
+      uuid: () => globalThis.crypto?.randomUUID
+        ? crypto.randomUUID()
+        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+            const r = Math.random() * 16 | 0;
+            return (c === "x" ? r : (r & 3 | 8)).toString(16);
+          }),
+      clamp: (value, min, max) => Math.min(Number(max), Math.max(Number(min), Number(value))),
+      sleep: ms => new Promise(resolve => setTimeout(resolve, Math.max(0, Number(ms) || 0))),
+      isPlainObject: value => Object.prototype.toString.call(value) === "[object Object]"
+    },
+    json: {
+      parse: text => JSON.parse(String(text)),
+      stringify: value => JSON.stringify(value)
+    },
+    storage: {
+      async get(key, fallback = null) {
+        const id = String(key);
+        try {
+          const value = await storageTransaction("readonly", store => store ? store.get(id) : null);
+          return value === undefined ? (memory.has(id) ? memory.get(id) : fallback) : value;
+        } catch (_) { return memory.has(id) ? memory.get(id) : fallback; }
+      },
+      async set(key, value) {
+        const id = String(key);
+        memory.set(id, value);
+        try { await storageTransaction("readwrite", store => store ? store.put(value, id) : null); } catch (_) {}
+        return value;
+      },
+      async remove(key) {
+        const id = String(key);
+        memory.delete(id);
+        try { await storageTransaction("readwrite", store => store ? store.delete(id) : null); } catch (_) {}
+      },
+      async clear() {
+        memory.clear();
+        try { await storageTransaction("readwrite", store => store ? store.clear() : null); } catch (_) {}
+      }
+    },
+    events: {
+      on(name, callback) {
+        if (typeof callback !== "function") throw new TypeError("callback must be a function");
+        const key = String(name);
+        if (!listeners.has(key)) listeners.set(key, new Set());
+        listeners.get(key).add(callback);
+        return () => listeners.get(key)?.delete(callback);
+      },
+      emit(name, detail) {
+        for (const callback of listeners.get(String(name)) || []) {
+          try { callback(detail); } catch (error) { console.error("[Essential API]", error); }
+        }
+      },
+      clear(name) { listeners.delete(String(name)); }
+    },
+    network: {
+      async request(url, options = {}) {
+        const response = await fetch(String(url), options);
+        const text = await response.text();
+        return {
+          ok: response.ok, status: response.status, statusText: response.statusText,
+          url: response.url, headers: Object.fromEntries(response.headers.entries()),
+          text, json: async () => JSON.parse(text)
+        };
+      }
+    },
+    gandi: { isGandi: true }
+  };
+
+  Object.defineProperty(globalThis, "EssentialAPI", {
+    value: Object.freeze(api), configurable: false, enumerable: false, writable: false
+  });
 
   class EssentialAPIExtension {
-    constructor(_runtime) {
-      this.runtime = _runtime;
-    }
-
-    get api() {
-      return typeof window !== "undefined" ? window.EssentialAPI : null;
-    }
-
     getInfo() {
       return {
         id: "essentialApi",
@@ -50,7 +162,7 @@
             text: "JSON-encode text [TEXT]",
             arguments: { TEXT: { type: ArgumentType.STRING, defaultValue: "hello" } }
           },
-          "---Storage",
+          "---Storage (project extension worker)",
           {
             opcode: "get", blockType: BlockType.REPORTER,
             text: "get stored value [KEY]",
@@ -73,40 +185,28 @@
       };
     }
 
-    available() { return Boolean(this.api && this.api.core && this.api.core.ready()); }
-    version() { return this.api ? this.api.core.version() : "Not installed"; }
-    uuid() { return this.api ? this.api.utilities.uuid() : ""; }
-
+    available() { return Boolean(globalThis.EssentialAPI?.core?.ready()); }
+    version() { return globalThis.EssentialAPI.core.version(); }
+    uuid() { return globalThis.EssentialAPI.utilities.uuid(); }
     clamp(args) {
       const value = Number(args.VALUE), min = Number(args.MIN), max = Number(args.MAX);
-      if (!this.api || ![value, min, max].every(Number.isFinite)) return 0;
-      return this.api.utilities.clamp(value, Math.min(min, max), Math.max(min, max));
+      if (![value, min, max].every(Number.isFinite)) return 0;
+      return api.utilities.clamp(value, Math.min(min, max), Math.max(min, max));
     }
-
     async sleep(args) {
-      if (this.api) await this.api.utilities.sleep(Math.max(0, Math.min(60000, Number(args.MS) || 0)));
+      await api.utilities.sleep(Math.max(0, Math.min(60000, Number(args.MS) || 0)));
     }
-
     parse(args) {
-      try { return JSON.stringify(JSON.parse(String(args.TEXT))); }
+      try { return JSON.stringify(api.json.parse(args.TEXT)); }
       catch (_) { return "JSON Error: invalid input"; }
     }
-
-    stringify(args) { return JSON.stringify(String(args.TEXT)); }
-
-    get(args) {
-      if (!this.api) return "";
-      const value = this.api.storage.get(String(args.KEY), "");
+    stringify(args) { return api.json.stringify(String(args.TEXT)); }
+    async get(args) {
+      const value = await api.storage.get(String(args.KEY), "");
       return typeof value === "string" ? value : JSON.stringify(value);
     }
-
-    set(args) {
-      if (this.api) this.api.storage.set(String(args.KEY), String(args.VALUE));
-    }
-
-    remove(args) {
-      if (this.api) this.api.storage.remove(String(args.KEY));
-    }
+    async set(args) { await api.storage.set(String(args.KEY), String(args.VALUE)); }
+    async remove(args) { await api.storage.remove(String(args.KEY)); }
   }
 
   extensions.register(new EssentialAPIExtension(runtime));
