@@ -1,12 +1,21 @@
 # Architecture
 
-The MV3 content script runs in Chrome's isolated world and inserts the web-accessible runtime into Gandi's page world. The Gandi custom extension registers Scratch-style blocks and calls the public `window.EssentialAPI` interface.
+Essential API has two related but separate execution contexts.
+
+## Chrome page runtime
+
+The Manifest V3 service worker watches Gandi tab navigation and uses `chrome.scripting.executeScript` with `world: "MAIN"` to install `window.EssentialAPI`. This avoids relying on a page-created script element, which may be rejected by Content Security Policy. Injection is idempotent and limited to HTTPS `getgandi.com` and its subdomains.
+
+## Gandi extension runtime
+
+Gandi custom extensions execute in an isolated extension worker. A worker has no page `window`, so it cannot directly inspect `window.EssentialAPI`. The Gandi extension therefore initializes a worker-safe Essential API facade on `globalThis` before registering its blocks. Its storage uses IndexedDB with an in-memory fallback.
+
+The page and worker runtimes intentionally expose matching APIs, but they do not share JavaScript objects or storage. A future cross-context bridge would require a documented messaging channel supported by Gandi; this project does not assume one.
 
 ## Trust boundaries
-- The page runtime is public page-world JavaScript.
-- It receives no Chrome APIs or extension storage.
-- The background worker only persists the enable preference.
-- HTTP uses native Fetch and normal browser CORS.
-- No VM internals, arbitrary script execution, or permission bypass.
 
-Add new modules in `chrome-extension/injected/essential-api.js`, document them in README, and expose only safe/useful block operations in the Gandi extension.
+- Page runtime is visible to page scripts and is not privileged.
+- Gandi extension runtime is isolated in the extension worker.
+- Neither runtime exposes Chrome APIs or private VM internals.
+- HTTP uses normal Fetch/CORS and site permissions.
+- No arbitrary privileged background messaging or permission bypass is provided.
