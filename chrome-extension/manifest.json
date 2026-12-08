@@ -1,11 +1,23 @@
 {
   "manifest_version": 3,
   "name": "Essential API",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A modular browser API runtime and developer dashboard for Gandi IDE.",
-  "permissions": ["storage", "scripting", "tabs"],
-  "host_permissions": ["https://getgandi.com/*", "https://*.getgandi.com/*"],
-  "background": { "service_worker": "background/service-worker.js" },
-  "action": { "default_title": "Essential API", "default_popup": "popup/index.html" },
+  "permissions": [
+    "storage",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://getgandi.com/*",
+    "https://*.getgandi.com/*"
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "action": {
+    "default_title": "Essential API",
+    "default_popup": "popup/index.html"
+  },
   "options_page": "dashboard/index.html"
 }
