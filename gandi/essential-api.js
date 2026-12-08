@@ -2,7 +2,7 @@
   "use strict";
 
   const { ArgumentType, BlockType, extensions, runtime } = Scratch;
-  const VERSION = "0.1.1";
+  const VERSION = "0.2.0";
   const memory = new Map();
   let databasePromise;
 
@@ -64,6 +64,47 @@
     json: {
       parse: text => JSON.parse(String(text)),
       stringify: value => JSON.stringify(value)
+    },
+    text: {
+      length: value => String(value).length,
+      upper: value => String(value).toUpperCase(),
+      lower: value => String(value).toLowerCase(),
+      trim: value => String(value).trim(),
+      reverse: value => Array.from(String(value)).reverse().join(""),
+      contains: (value, search) => String(value).includes(String(search)),
+      replace: (value, search, replacement) => String(value).replaceAll(String(search), String(replacement))
+    },
+    math: {
+      randomInt: (min, max) => {
+        min = Math.ceil(Number(min)); max = Math.floor(Number(max));
+        if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) throw new RangeError("Invalid random integer range");
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      },
+      round: value => Math.round(Number(value)),
+      floor: value => Math.floor(Number(value)),
+      ceil: value => Math.ceil(Number(value)),
+      abs: value => Math.abs(Number(value)),
+      mod: (a, b) => Number(a) % Number(b),
+      mapRange: (value, inMin, inMax, outMin, outMax) => {
+        const span = Number(inMax) - Number(inMin);
+        if (span === 0) throw new RangeError("Input range cannot be zero");
+        return (Number(value) - Number(inMin)) / span * (Number(outMax) - Number(outMin)) + Number(outMin);
+      }
+    },
+    time: {
+      now: () => Date.now(),
+      iso: () => new Date().toISOString(),
+      year: () => new Date().getFullYear(),
+      month: () => new Date().getMonth() + 1,
+      day: () => new Date().getDate()
+    },
+    url: {
+      encode: value => encodeURIComponent(String(value)),
+      decode: value => decodeURIComponent(String(value)),
+      parse: value => {
+        const parsed = new URL(String(value), "https://example.invalid/");
+        return { href: parsed.href, protocol: parsed.protocol, host: parsed.host, hostname: parsed.hostname, pathname: parsed.pathname, search: parsed.search, hash: parsed.hash };
+      }
     },
     storage: {
       async get(key, fallback = null) {
@@ -151,6 +192,20 @@
             text: "wait [MS] milliseconds",
             arguments: { MS: { type: ArgumentType.NUMBER, defaultValue: 500 } }
           },
+          "---Text",
+          { opcode: "textLength", blockType: BlockType.REPORTER, text: "length of [TEXT]", arguments: { TEXT: { type: ArgumentType.STRING, defaultValue: "hello" } } },
+          { opcode: "upper", blockType: BlockType.REPORTER, text: "uppercase [TEXT]", arguments: { TEXT: { type: ArgumentType.STRING, defaultValue: "hello" } } },
+          { opcode: "lower", blockType: BlockType.REPORTER, text: "lowercase [TEXT]", arguments: { TEXT: { type: ArgumentType.STRING, defaultValue: "HELLO" } } },
+          { opcode: "reverse", blockType: BlockType.REPORTER, text: "reverse text [TEXT]", arguments: { TEXT: { type: ArgumentType.STRING, defaultValue: "hello" } } },
+          "---Math",
+          { opcode: "randomInt", blockType: BlockType.REPORTER, text: "random integer from [MIN] to [MAX]", arguments: { MIN: { type: ArgumentType.NUMBER, defaultValue: 1 }, MAX: { type: ArgumentType.NUMBER, defaultValue: 10 } } },
+          { opcode: "round", blockType: BlockType.REPORTER, text: "round [VALUE]", arguments: { VALUE: { type: ArgumentType.NUMBER, defaultValue: 3.7 } } },
+          { opcode: "mod", blockType: BlockType.REPORTER, text: "[A] modulo [B]", arguments: { A: { type: ArgumentType.NUMBER, defaultValue: 10 }, B: { type: ArgumentType.NUMBER, defaultValue: 3 } } },
+          "---Time and URLs",
+          { opcode: "timestamp", blockType: BlockType.REPORTER, text: "current timestamp (ms)" },
+          { opcode: "isoTime", blockType: BlockType.REPORTER, text: "current date and time (ISO)" },
+          { opcode: "urlEncode", blockType: BlockType.REPORTER, text: "URL-encode [TEXT]", arguments: { TEXT: { type: ArgumentType.STRING, defaultValue: "hello world" } } },
+          { opcode: "urlDecode", blockType: BlockType.REPORTER, text: "URL-decode [TEXT]", arguments: { TEXT: { type: ArgumentType.STRING, defaultValue: "hello%20world" } } },
           "---JSON",
           {
             opcode: "parse", blockType: BlockType.REPORTER,
@@ -185,6 +240,26 @@
       };
     }
 
+    textLength(args) { return api.text.length(args.TEXT); }
+    upper(args) { return api.text.upper(args.TEXT); }
+    lower(args) { return api.text.lower(args.TEXT); }
+    reverse(args) { return api.text.reverse(args.TEXT); }
+    randomInt(args) {
+      try { return api.math.randomInt(args.MIN, args.MAX); }
+      catch (_) { return 0; }
+    }
+    round(args) { return api.math.round(args.VALUE); }
+    mod(args) {
+      const divisor = Number(args.B);
+      return divisor === 0 ? 0 : api.math.mod(args.A, divisor);
+    }
+    timestamp() { return api.time.now(); }
+    isoTime() { return api.time.iso(); }
+    urlEncode(args) { return api.url.encode(args.TEXT); }
+    urlDecode(args) {
+      try { return api.url.decode(args.TEXT); }
+      catch (_) { return "URL Error: invalid encoding"; }
+    }
     available() { return Boolean(globalThis.EssentialAPI?.core?.ready()); }
     version() { return globalThis.EssentialAPI.core.version(); }
     uuid() { return globalThis.EssentialAPI.utilities.uuid(); }
