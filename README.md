@@ -22,6 +22,10 @@ Both runtimes provide:
 - `core.version()`, `core.ready()`, `core.info()`
 - `utilities.uuid()`, `clamp()`, `sleep()`, `isPlainObject()`
 - `json.parse()`, `json.stringify()`
+- `text.length()`, `upper()`, `lower()`, `trim()`, `reverse()`, `contains()`, `replace()`
+- `math.randomInt()`, `round()`, `floor()`, `ceil()`, `abs()`, `mod()`, `mapRange()`
+- `time.now()`, `iso()`, `year()`, `month()`, `day()`
+- `url.encode()`, `decode()`, `parse()`
 - `storage.get()`, `set()`, `remove()`, `clear()`
 - `events.on()`, `emit()`, `clear()`
 - `network.request()` using normal browser Fetch/CORS rules
@@ -32,7 +36,7 @@ Storage is namespaced. The page runtime uses `localStorage`; the Gandi extension
 - After installing or updating the Chrome extension, reload the Gandi tab.
 - Confirm the extension is enabled in its popup.
 - In the Gandi editor, load the raw Gandi extension URL above from the **Custom** extension section.
-- The Gandi blocks should report version `0.1.1` and show `Essential API available?` as true.
+- The Gandi blocks should report version `0.2.0` and show `Essential API available?` as true. New Text, Math, Time and URL block categories are included.
 - If Chrome blocks injection, open `chrome://extensions`, inspect Essential API's Errors panel, and check that the tab URL is on `https://getgandi.com/` or a subdomain of it.
 
 ## Security boundaries
