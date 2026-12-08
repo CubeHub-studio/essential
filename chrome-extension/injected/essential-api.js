@@ -2,7 +2,7 @@
   "use strict";
   if (globalThis.EssentialAPI?.__essentialApi) return;
 
-  const VERSION = "0.1.1";
+  const VERSION = "0.2.0";
   const PREFIX = "essential-api:";
   const listeners = new Map();
 
@@ -27,6 +27,47 @@
     json: {
       parse: text => JSON.parse(String(text)),
       stringify: value => JSON.stringify(value)
+    },
+    text: {
+      length: value => String(value).length,
+      upper: value => String(value).toUpperCase(),
+      lower: value => String(value).toLowerCase(),
+      trim: value => String(value).trim(),
+      reverse: value => Array.from(String(value)).reverse().join(""),
+      contains: (value, search) => String(value).includes(String(search)),
+      replace: (value, search, replacement) => String(value).replaceAll(String(search), String(replacement))
+    },
+    math: {
+      randomInt: (min, max) => {
+        min = Math.ceil(Number(min)); max = Math.floor(Number(max));
+        if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) throw new RangeError("Invalid random integer range");
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      },
+      round: value => Math.round(Number(value)),
+      floor: value => Math.floor(Number(value)),
+      ceil: value => Math.ceil(Number(value)),
+      abs: value => Math.abs(Number(value)),
+      mod: (a, b) => Number(a) % Number(b),
+      mapRange: (value, inMin, inMax, outMin, outMax) => {
+        const span = Number(inMax) - Number(inMin);
+        if (span === 0) throw new RangeError("Input range cannot be zero");
+        return (Number(value) - Number(inMin)) / span * (Number(outMax) - Number(outMin)) + Number(outMin);
+      }
+    },
+    time: {
+      now: () => Date.now(),
+      iso: () => new Date().toISOString(),
+      year: () => new Date().getFullYear(),
+      month: () => new Date().getMonth() + 1,
+      day: () => new Date().getDate()
+    },
+    url: {
+      encode: value => encodeURIComponent(String(value)),
+      decode: value => decodeURIComponent(String(value)),
+      parse: value => {
+        const parsed = new URL(String(value), globalThis.location?.href || "https://example.invalid/");
+        return { href: parsed.href, protocol: parsed.protocol, host: parsed.host, hostname: parsed.hostname, pathname: parsed.pathname, search: parsed.search, hash: parsed.hash };
+      }
     },
     storage: {
       get(key, fallback = null) {
